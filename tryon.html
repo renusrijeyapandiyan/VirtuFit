@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Virtual Try-On — VirtuFit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="vfNav"></div>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="eyebrow">Step 03 — Virtual Try-On</div>
+    <h1 style="font-size:30px;">Overlay it. Move it. See it fit.</h1>
+    <p style="max-width:620px;">Choose live camera or your saved photo as the base. VirtuFit detects your actual shoulders, hips, wrists and eyes and lines the item up to them automatically. If AI tracking isn't available on your network, hit <b>Calibrate manually</b> on a photo — drag six dots onto your body once, and every item auto-fits from that afterward, no internet-dependent tracking required.</p>
+
+    <div style="display:grid; grid-template-columns: 1.3fr 0.7fr; gap:24px; margin-top:30px; align-items:start;">
+
+      <!-- STAGE -->
+      <div class="panel reticle" style="padding:18px;">
+        <span class="rt-tl"></span><span class="rt-tr"></span><span class="rt-bl"></span><span class="rt-br"></span>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; gap:10px;">
+            <button class="btn btn-sm btn-primary" id="srcCam">Live camera</button>
+            <button class="btn btn-sm btn-ghost" id="srcPhoto">My saved photo</button>
+            <button class="btn btn-sm btn-coral" id="deletePhotoBtn" style="display:none;">Delete photo</button>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--ivory-dim); cursor:pointer;">
+              <input type="checkbox" id="autoFitToggle" checked style="accent-color:var(--scan);"> Auto-fit to body
+            </label>
+            <span class="tag pill-scan" id="trackStatus">loading tracking…</span>
+            <button class="btn btn-ghost btn-sm" id="retryTrackBtn" style="display:none; padding:4px 10px; font-size:11px;">Retry tracking</button>
+            <button class="btn btn-primary btn-sm" id="calibrateBtn" style="display:none; padding:4px 10px; font-size:11px;">Calibrate manually</button>
+            <span class="tag pill-scan" id="stageStatus">camera off</span>
+          </div>
+        </div>
+        <div id="trackError" style="display:none; font-family:var(--mono); font-size:11.5px; color:var(--thread); margin-bottom:10px;"></div>
+
+        <div style="position:relative; background:#000; border-radius:4px; overflow:hidden; height:460px;" id="stageContainer">
+          <video id="video" autoplay playsinline muted style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none;"></video>
+          <img id="photoBg" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none;">
+          <canvas id="stage" style="position:absolute; inset:0; width:100%; height:100%; cursor:grab;"></canvas>
+          <div id="noSource" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--ivory-dim); font-size:13.5px; text-align:center; padding:30px;">
+            Enable your camera or upload a photo on the previous step to begin.
+          </div>
+          <div id="calibrateOverlay" style="display:none; position:absolute; inset:0;"></div>
+        </div>
+        <div id="calibrateBar" style="display:none; align-items:center; justify-content:space-between; margin-top:12px; padding:10px 14px; background:var(--scan-dim); border:1px solid var(--scan); border-radius:4px; font-size:12.5px;">
+          <span>Drag each numbered dot onto the matching body part, then save.</span>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-ghost btn-sm" id="cancelCalibrateBtn">Cancel</button>
+            <button class="btn btn-primary btn-sm" id="saveCalibrateBtn">Save calibration</button>
+          </div>
+        </div>
+
+        <div id="camErrorTry" class="form-error" style="margin-top:10px;"></div>
+
+        <div style="display:flex; gap:16px; align-items:center; margin-top:16px;">
+          <label style="font-family:var(--mono); font-size:11px; color:var(--ivory-dim); min-width:52px;">SIZE ADJUST</label>
+          <input type="range" id="scaleSlider" min="15" max="300" value="100" style="flex:1;">
+          <label style="font-family:var(--mono); font-size:11px; color:var(--ivory-dim); min-width:170px; text-align:right;">drag to move · scroll to resize</label>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="resetPosBtn" style="margin-top:10px;">Reset to auto-placement</button>
+
+        <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" id="startCamBtn">Enable camera</button>
+          <button class="btn btn-primary btn-sm" id="saveLookBtn">Save this look</button>
+        </div>
+      </div>
+
+      <!-- SIDE PANEL -->
+      <div>
+        <div class="panel" style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+            <div class="eyebrow" style="margin-bottom:14px;">Selected item</div>
+            <button class="wish-btn" id="wishBtn" title="Save to wishlist">&#9825;</button>
+          </div>
+          <div id="fitResult" style="font-family:var(--mono); font-size:13px; line-height:1.9; margin-bottom:14px;"></div>
+
+          <div class="field" style="margin-bottom:12px;">
+            <label>Size</label>
+            <select id="sizeSelect"></select>
+          </div>
+          <button class="btn btn-coral btn-block" id="addCartBtn">Add to cart</button>
+        </div>
+
+        <div class="panel">
+          <div class="eyebrow" style="margin-bottom:14px;">Choose an item</div>
+          <div id="catTabs" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;"></div>
+          <div id="garmentPicker" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="vfFoot"></div>
+
+<!-- Real body tracking: MoveNet pose detection, loaded client-side.
+     If these fail to load (e.g. offline), the page falls back gracefully
+     to the fixed category anchors + manual drag, so nothing breaks. -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.20.0/dist/tf-core.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter@4.20.0/dist/tf-converter.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl@4.20.0/dist/tf-backend-webgl.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+
+<script src="js/store.js"></script>
+<script src="js/garments.js"></script>
+<script src="js/chrome.js"></script>
+<script>
+  const session = VF.auth.requireLogin();
+  vfMountChrome('tryon');
+
+  const params = new URLSearchParams(window.location.search);
+  let selectedProduct = VF.products.byId(params.get('p')) || VF.products.all()[0];
+  let pickerCat = selectedProduct.cat;
+
+  const video = document.getElementById('video');
+  const photoBg = document.getElementById('photoBg');
+  const stage = document.getElementById('stage');
+  const ctx = stage.getContext('2d');
+  const noSource = document.getElementById('noSource');
+  const stageStatus = document.getElementById('stageStatus');
+  const camErrorTry = document.getElementById('camErrorTry');
+  const scaleSlider = document.getElementById('scaleSlider');
+
+  let mode = null; // 'camera' | 'photo'
+  let stream = null;
+  let garmentImg = new Image();
+  let pos = { x: 0.5, y: 0.4, mult: 1 }; // mult is the user's manual adjustment on top of the product's default anchor scale
+  let dragging = false;
+  let rafId = null;
+
+  // ---------------- real body tracking (MoveNet pose detection) ----------------
+  let detector = null;
+  let detectorState = 'loading'; // loading | ready | unavailable
+  let autoFitEnabled = true;
+  let lastKeypoints = null;   // cached keypoints for the current photo/frame
+  let lastSrcW = 0, lastSrcH = 0;
+  let detecting = false;      // guards against overlapping estimatePoses calls
+  let poseIntervalId = null;
+
+  const trackStatus = document.getElementById('trackStatus');
+  const autoFitToggle = document.getElementById('autoFitToggle');
+  autoFitToggle.addEventListener('change', () => {
+    autoFitEnabled = autoFitToggle.checked;
+    if (!autoFitEnabled) setTrackStatus('off');
+    else if (detectorState === 'ready') setTrackStatus(lastKeypoints ? 'body detected' : 'looking for body…');
+  });
+
+  function setTrackStatus(text) { trackStatus.textContent = text; }
+
+  async function initDetector() {
+    setTrackStatus('checking tracking libraries…');
+    document.getElementById('trackError').style.display = 'none';
+    try {
+      if (typeof tf === 'undefined') {
+        throw new Error('TensorFlow.js did not load from the CDN. Likely a blocked network/ad-blocker/extension, or no internet on first load.');
+      }
+      if (typeof poseDetection === 'undefined') {
+        throw new Error('The pose-detection library did not load from the CDN. Likely a blocked network/ad-blocker/extension.');
+      }
+      const withTimeout = (p, ms, label) => Promise.race([
+        p, new Promise((_, rej) => setTimeout(() => rej(new Error(label + ' timed out after ' + (ms / 1000) + 's — slow/blocked connection.')), ms))
+      ]);
+
+      setTrackStatus('starting WebGL…');
+      try {
+        await withTimeout(tf.setBackend('webgl'), 8000, 'WebGL backend');
+        await withTimeout(tf.ready(), 8000, 'TensorFlow init');
+      } catch (e) {
+        throw new Error('WebGL backend failed to start (' + e.message + '). Your browser/GPU may not support it, or hardware acceleration is off in browser settings.');
+      }
+
+      setTrackStatus('downloading tracking model…');
+      try {
+        detector = await withTimeout(poseDetection.createDetector(
+          poseDetection.SupportedModels.MoveNet,
+          { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }
+        ), 20000, 'Model download');
+      } catch (e) {
+        throw new Error('MoveNet model failed to download/initialize (' + e.message + ').');
+      }
+
+      detectorState = 'ready';
+      setTrackStatus(autoFitEnabled ? 'looking for body…' : 'off');
+      document.getElementById('retryTrackBtn').style.display = 'none';
+      if (mode === 'photo' && !lastKeypoints) onPhotoReady();
+    } catch (e) {
+      detectorState = 'unavailable';
+      console.error('VirtuFit body-tracking failed to start:', e);
+      setTrackStatus('auto-fit unavailable');
+      document.getElementById('retryTrackBtn').style.display = 'inline-flex';
+      const errEl = document.getElementById('trackError');
+      errEl.textContent = 'Reason: ' + e.message;
+      errEl.style.display = 'block';
+    }
+  }
+  initDetector();
+  document.getElementById('retryTrackBtn').addEventListener('click', () => {
+    detectorState = 'loading';
+    document.getElementById('retryTrackBtn').style.display = 'none';
+    initDetector();
+  });
+
+  function getKP(keypoints, name) {
+    const kp = keypoints.find(k => k.name === name);
+    return (kp && kp.score > 0.3) ? kp : null;
+  }
+  const midPt = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const distPt = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  // Maps detected body keypoints to a stage-relative {x, y, mult} for the
+  // given product's category — real shoulders for tops, real hips for
+  // bottoms, real eye spacing for sunglasses, etc. Returns null if the
+  // needed keypoints weren't detected confidently.
+  function anchorFromPose(keypoints, product, srcW, srcH) {
+    const get = (n) => getKP(keypoints, n);
+    let point = null, widthPx = null, refFrac = 0.22;
+
+    if (product.cat === 'Tops' || product.cat === 'Outerwear' || product.cat === 'Dresses') {
+      const ls = get('left_shoulder'), rs = get('right_shoulder');
+      if (!ls || !rs) return null;
+      widthPx = distPt(ls, rs);
+      const m = midPt(ls, rs);
+      point = { x: m.x, y: m.y + widthPx * (product.cat === 'Dresses' ? 1.1 : 0.9) };
+      refFrac = 0.24;
+    } else if (product.cat === 'Bottoms') {
+      const lh = get('left_hip'), rh = get('right_hip');
+      if (!lh || !rh) return null;
+      widthPx = distPt(lh, rh);
+      const m = midPt(lh, rh);
+      point = { x: m.x, y: m.y + widthPx * 1.7 };
+      refFrac = 0.17;
+    } else if (product.cat === 'Footwear') {
+      const la = get('left_ankle'), ra = get('right_ankle');
+      if (!la && !ra) return null;
+      point = (la && ra) ? midPt(la, ra) : (la || ra);
+      widthPx = (la && ra) ? distPt(la, ra) * 2.4 : srcW * 0.12;
+      refFrac = 0.12;
+    } else if (product.cat === 'Eyewear') {
+      const le = get('left_eye'), re = get('right_eye');
+      if (!le || !re) return null;
+      point = midPt(le, re);
+      widthPx = distPt(le, re) * 2.8;
+      refFrac = 0.09;
+    } else if (product.garment === 'necklace') {
+      const ls = get('left_shoulder'), rs = get('right_shoulder'), nose = get('nose');
+      if (!ls || !rs) return null;
+      const shoulderMid = midPt(ls, rs);
+      point = nose ? { x: shoulderMid.x, y: nose.y + (shoulderMid.y - nose.y) * 0.55 } : shoulderMid;
+      widthPx = distPt(ls, rs);
+      refFrac = 0.24;
+    } else if (product.garment === 'earrings') {
+      const le = get('left_ear'), re = get('right_ear');
+      if (!le || !re) return null;
+      point = midPt(le, re);
+      widthPx = distPt(le, re) * 1.5;
+      refFrac = 0.11;
+    } else if (product.garment === 'watch' || product.garment === 'bracelet') {
+      const w = get('right_wrist') || get('left_wrist');
+      if (!w) return null;
+      point = w;
+      widthPx = srcW * 0.09;
+      refFrac = 0.09;
+    } else if (product.garment === 'bag') {
+      const rh = get('right_hip') || get('left_hip');
+      if (!rh) return null;
+      point = { x: rh.x + srcW * 0.07, y: rh.y + srcW * 0.06 };
+      widthPx = srcW * 0.15;
+      refFrac = 0.15;
+    } else {
+      return null;
+    }
+
+    const scaleMult = Math.max(0.15, Math.min(3.0, (widthPx / srcW) / refFrac));
+    return { x: point.x / srcW, y: point.y / srcH, mult: scaleMult };
+  }
+
+  function applyPoseResult(result) {
+    if (!result) return false;
+    pos.x = result.x;
+    pos.y = result.y;
+    pos.mult = Math.max(0.15, Math.min(3.0, result.mult / selectedProduct.anchor.scale));
+    scaleSlider.value = Math.round(pos.mult * 100);
+    return true;
+  }
+
+  async function detectOnce(sourceEl, srcW, srcH) {
+    if (!detector || detecting) return null;
+    detecting = true;
+    try {
+      const poses = await detector.estimatePoses(sourceEl);
+      detecting = false;
+      if (poses && poses[0] && poses[0].keypoints) {
+        lastKeypoints = poses[0].keypoints;
+        lastSrcW = srcW; lastSrcH = srcH;
+        return lastKeypoints;
+      }
+      return null;
+    } catch (e) { detecting = false; return null; }
+  }
+
+  function tryAutoFit(keypoints, srcW, srcH) {
+    if (!autoFitEnabled || dragging || !keypoints) return;
+    const result = anchorFromPose(keypoints, selectedProduct, srcW, srcH);
+    if (applyPoseResult(result)) setTrackStatus('body detected');
+    else setTrackStatus('body detected — item needs manual placement');
+  }
+
+  function resizeStage() {
+    stage.width = stage.clientWidth;
+    stage.height = stage.clientHeight;
+  }
+  window.addEventListener('resize', resizeStage);
+
+  function applyAnchor(product) {
+    pos = { x: product.anchor.x, y: product.anchor.y, mult: 1 };
+    scaleSlider.value = 100;
+  }
+
+  function loadGarment(product) {
+    garmentImg = new Image();
+    garmentImg.onload = () => { if (mode === 'photo') drawPhotoFrame(); };
+    garmentImg.src = VFG.overlaySrc(product, 400);
+  }
+  loadGarment(selectedProduct);
+  applyAnchor(selectedProduct);
+
+  // ---------------- source selection ----------------
+  document.getElementById('srcCam').addEventListener('click', () => setMode('camera'));
+  document.getElementById('srcPhoto').addEventListener('click', () => setMode('photo'));
+  document.getElementById('startCamBtn').addEventListener('click', enableCamera);
+  document.getElementById('resetPosBtn').addEventListener('click', async () => {
+    applyAnchor(selectedProduct);
+    if (mode === 'photo') {
+      if (detectorState === 'ready') {
+        setTrackStatus('looking for body…');
+        const kp = await detectOnce(photoBg, photoBg.naturalWidth, photoBg.naturalHeight);
+        if (kp) tryAutoFit(kp, photoBg.naturalWidth, photoBg.naturalHeight);
+      }
+      drawPhotoFrame();
+    } else if (lastKeypoints) {
+      tryAutoFit(lastKeypoints, lastSrcW, lastSrcH);
+    }
+  });
+
+  function setMode(next) {
+    if (next === 'photo') {
+      const saved = VF.photo.get(session.email);
+      if (!saved) { VF.toast('Upload a photo first on the Upload step'); window.location.href = 'upload.html'; return; }
+      stopCamera();
+      photoBg.src = saved;
+      photoBg.style.display = 'block';
+      video.style.display = 'none';
+      noSource.style.display = 'none';
+      mode = 'photo';
+      stageStatus.textContent = 'photo mode';
+      document.getElementById('deletePhotoBtn').style.display = 'inline-flex';
+      document.getElementById('calibrateBtn').style.display = 'inline-flex';
+      resizeStage();
+      lastKeypoints = null;
+      photoBg.onload = onPhotoReady;
+      if (photoBg.complete) onPhotoReady();
+    } else {
+      photoBg.style.display = 'none';
+      document.getElementById('deletePhotoBtn').style.display = 'none';
+      document.getElementById('calibrateBtn').style.display = 'none';
+      enableCamera();
+    }
+    highlightSrcButtons();
+  }
+
+  async function onPhotoReady() {
+    drawPhotoFrame();
+
+    // A saved manual calibration is instant and never depends on any
+    // external service — prefer it over waiting on AI detection.
+    const savedCalib = VF.calibration.get(session.email);
+    if (savedCalib && savedCalib.keypoints) {
+      lastKeypoints = savedCalib.keypoints;
+      lastSrcW = savedCalib.srcW;
+      lastSrcH = savedCalib.srcH;
+      tryAutoFit(lastKeypoints, lastSrcW, lastSrcH);
+      drawPhotoFrame();
+      setTrackStatus('using your saved calibration ✓');
+      return;
+    }
+
+    if (detectorState !== 'ready') return;
+    setTrackStatus('looking for body…');
+    const kp = await detectOnce(photoBg, photoBg.naturalWidth, photoBg.naturalHeight);
+    if (kp) { tryAutoFit(kp, photoBg.naturalWidth, photoBg.naturalHeight); drawPhotoFrame(); }
+    else setTrackStatus('no body detected — try Calibrate manually below');
+  }
+  function highlightSrcButtons() {
+    document.getElementById('srcCam').className = 'btn btn-sm ' + (mode === 'camera' ? 'btn-primary' : 'btn-ghost');
+    document.getElementById('srcPhoto').className = 'btn btn-sm ' + (mode === 'photo' ? 'btn-primary' : 'btn-ghost');
+  }
+
+  // ---------------- manual calibration ----------------
+  // Six draggable markers the shopper places once on shoulders/hips/ankles.
+  // Everything else (eyes, ears, nose, wrists) is estimated from those six
+  // using normal body proportions — good enough for accessory placement,
+  // and always adjustable afterwards with drag/scroll like any other item.
+  const CALIB_POINTS = [
+    { key: 'left_shoulder', label: 'LS', x: 0.38, y: 0.34 },
+    { key: 'right_shoulder', label: 'RS', x: 0.62, y: 0.34 },
+    { key: 'left_hip', label: 'LH', x: 0.40, y: 0.62 },
+    { key: 'right_hip', label: 'RH', x: 0.60, y: 0.62 },
+    { key: 'left_ankle', label: 'LA', x: 0.42, y: 0.95 },
+    { key: 'right_ankle', label: 'RA', x: 0.58, y: 0.95 },
+  ];
+  let calibrating = false;
+  let calibHandles = {}; // key -> {x, y} in stage-relative fractions
+
+  document.getElementById('calibrateBtn').addEventListener('click', startCalibration);
+  document.getElementById('cancelCalibrateBtn').addEventListener('click', () => stopCalibration(false));
+  document.getElementById('saveCalibrateBtn').addEventListener('click', () => stopCalibration(true));
+
+  function startCalibration() {
+    if (mode !== 'photo') return;
+    calibrating = true;
+    // start from a previous calibration if one exists, converted back to
+    // stage-relative fractions, so re-calibrating is a tweak, not a redo
+    const prev = VF.calibration.get(session.email);
+    calibHandles = {};
+    CALIB_POINTS.forEach(p => {
+      if (prev && prev.keypoints) {
+        const kp = prev.keypoints.find(k => k.name === p.key);
+        if (kp) { calibHandles[p.key] = { x: kp.x / prev.srcW, y: kp.y / prev.srcH }; return; }
+      }
+      calibHandles[p.key] = { x: p.x, y: p.y };
+    });
+    renderCalibMarkers();
+    document.getElementById('calibrateOverlay').style.display = 'block';
+    document.getElementById('calibrateBar').style.display = 'flex';
+  }
+
+  function stopCalibration(save) {
+    calibrating = false;
+    document.getElementById('calibrateOverlay').style.display = 'none';
+    document.getElementById('calibrateBar').style.display = 'none';
+    if (!save) return;
+
+    const srcW = photoBg.naturalWidth, srcH = photoBg.naturalHeight;
+    const px = (key) => ({ x: calibHandles[key].x * srcW, y: calibHandles[key].y * srcH });
+    const ls = px('left_shoulder'), rs = px('right_shoulder'), lh = px('left_hip'), rh = px('right_hip'),
+          la = px('left_ankle'), ra = px('right_ankle');
+    const shoulderMid = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
+    const shoulderWidth = Math.hypot(rs.x - ls.x, rs.y - ls.y) || srcW * 0.2;
+    // estimate face/wrist points from body proportions
+    const nose = { x: shoulderMid.x, y: shoulderMid.y - shoulderWidth * 0.9 };
+    const eyeY = nose.y + shoulderWidth * 0.05;
+    const keypoints = [
+      { name: 'left_shoulder', x: ls.x, y: ls.y, score: 1 },
+      { name: 'right_shoulder', x: rs.x, y: rs.y, score: 1 },
+      { name: 'left_hip', x: lh.x, y: lh.y, score: 1 },
+      { name: 'right_hip', x: rh.x, y: rh.y, score: 1 },
+      { name: 'left_ankle', x: la.x, y: la.y, score: 1 },
+      { name: 'right_ankle', x: ra.x, y: ra.y, score: 1 },
+      { name: 'nose', x: nose.x, y: nose.y, score: 1 },
+      { name: 'left_eye', x: nose.x - shoulderWidth * 0.13, y: eyeY, score: 1 },
+      { name: 'right_eye', x: nose.x + shoulderWidth * 0.13, y: eyeY, score: 1 },
+      { name: 'left_ear', x: nose.x - shoulderWidth * 0.23, y: eyeY + shoulderWidth * 0.05, score: 1 },
+      { name: 'right_ear', x: nose.x + shoulderWidth * 0.23, y: eyeY + shoulderWidth * 0.05, score: 1 },
+      { name: 'right_wrist', x: rs.x + shoulderWidth * 0.18, y: shoulderMid.y + (rh.y - shoulderMid.y) * 0.85, score: 1 },
+      { name: 'left_wrist', x: ls.x - shoulderWidth * 0.18, y: shoulderMid.y + (lh.y - shoulderMid.y) * 0.85, score: 1 },
+    ];
+
+    VF.calibration.set(session.email, { keypoints, srcW, srcH });
+    lastKeypoints = keypoints; lastSrcW = srcW; lastSrcH = srcH;
+    tryAutoFit(keypoints, srcW, srcH);
+    drawPhotoFrame();
+    setTrackStatus('using your saved calibration ✓');
+    VF.toast('Calibration saved — every item will now use these points');
+  }
+
+  function renderCalibMarkers() {
+    const overlay = document.getElementById('calibrateOverlay');
+    overlay.innerHTML = CALIB_POINTS.map(p => `
+      <div class="calib-dot" data-key="${p.key}" style="left:${calibHandles[p.key].x * 100}%; top:${calibHandles[p.key].y * 100}%;">${p.label}</div>
+    `).join('');
+    overlay.querySelectorAll('.calib-dot').forEach(dot => {
+      let dragging2 = false;
+      const move = (e) => {
+        if (!dragging2) return;
+        const rect = overlay.getBoundingClientRect();
+        const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+        const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+        const x = Math.max(0, Math.min(1, cx / rect.width));
+        const y = Math.max(0, Math.min(1, cy / rect.height));
+        calibHandles[dot.dataset.key] = { x, y };
+        dot.style.left = (x * 100) + '%';
+        dot.style.top = (y * 100) + '%';
+      };
+      dot.addEventListener('mousedown', () => { dragging2 = true; });
+      dot.addEventListener('touchstart', () => { dragging2 = true; }, { passive: true });
+      window.addEventListener('mousemove', move);
+      window.addEventListener('touchmove', move, { passive: true });
+      window.addEventListener('mouseup', () => { dragging2 = false; });
+      window.addEventListener('touchend', () => { dragging2 = false; });
+    });
+  }
+
+  function enableCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camErrorTry.textContent = 'Camera needs http/https (not file://) and a supporting browser. Try "My saved photo" instead.';
+      camErrorTry.classList.add('show');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+      .then(s => {
+        stream = s;
+        video.srcObject = s;
+        video.style.display = 'block';
+        noSource.style.display = 'none';
+        mode = 'camera';
+        stageStatus.textContent = 'camera live';
+        camErrorTry.classList.remove('show');
+        resizeStage();
+        highlightSrcButtons();
+        cameraLoop();
+        startPoseTracking();
+      })
+      .catch(err => {
+        camErrorTry.textContent = 'Could not access camera: ' + err.message + '. Try "My saved photo" instead.';
+        camErrorTry.classList.add('show');
+      });
+  }
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (rafId) cancelAnimationFrame(rafId);
+    stopPoseTracking();
+    video.style.display = 'none';
+  }
+
+  function cameraLoop() {
+    if (mode !== 'camera') return;
+    ctx.clearRect(0, 0, stage.width, stage.height);
+    ctx.drawImage(video, 0, 0, stage.width, stage.height);
+    drawGarment();
+    rafId = requestAnimationFrame(cameraLoop);
+  }
+
+  function startPoseTracking() {
+    if (poseIntervalId) clearInterval(poseIntervalId);
+    poseIntervalId = setInterval(async () => {
+      if (mode !== 'camera' || detectorState !== 'ready' || !video.videoWidth) return;
+      const kp = await detectOnce(video, video.videoWidth, video.videoHeight);
+      if (kp) tryAutoFit(kp, video.videoWidth, video.videoHeight);
+      else if (autoFitEnabled) setTrackStatus('looking for body…');
+    }, 250);
+  }
+  function stopPoseTracking() {
+    if (poseIntervalId) { clearInterval(poseIntervalId); poseIntervalId = null; }
+    lastKeypoints = null;
+  }
+
+  function drawPhotoFrame() {
+    if (mode !== 'photo') return;
+    resizeStage();
+    ctx.clearRect(0, 0, stage.width, stage.height);
+    ctx.drawImage(photoBg, 0, 0, stage.width, stage.height);
+    drawGarment();
+  }
+
+  function drawGarment() {
+    if (!garmentImg.complete || !garmentImg.naturalWidth) return;
+    const BASE_WIDTH_FACTOR = 0.30; // fraction of stage width a "scale:1" item occupies
+    const baseScale = selectedProduct.anchor.scale * pos.mult;
+    const w = stage.width * BASE_WIDTH_FACTOR * baseScale;
+    const h = w * 1.1;
+    const x = pos.x * stage.width - w / 2;
+    const y = pos.y * stage.height - h / 2;
+    ctx.drawImage(garmentImg, x, y, w, h);
+    if (dragging) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(176, 141, 87, 0.95)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+    }
+  }
+
+  // ---------------- drag + scale ----------------
+  scaleSlider.addEventListener('input', (e) => {
+    pos.mult = e.target.value / 100;
+    if (mode === 'photo') drawPhotoFrame();
+  });
+
+  function stagePoint(e) {
+    const rect = stage.getBoundingClientRect();
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+    return { x: cx / rect.width, y: cy / rect.height };
+  }
+  stage.addEventListener('mousedown', () => { dragging = true; stage.style.cursor = 'grabbing'; });
+  stage.addEventListener('touchstart', () => { dragging = true; });
+  window.addEventListener('mouseup', () => { dragging = false; stage.style.cursor = 'grab'; });
+  window.addEventListener('touchend', () => { dragging = false; });
+  stage.addEventListener('mousemove', (e) => { if (dragging) { const p = stagePoint(e); pos.x = p.x; pos.y = p.y; if (mode === 'photo') drawPhotoFrame(); } });
+  stage.addEventListener('touchmove', (e) => { if (dragging) { const p = stagePoint(e); pos.x = p.x; pos.y = p.y; if (mode === 'photo') drawPhotoFrame(); e.preventDefault(); } }, { passive: false });
+
+  // Scroll over the item to resize it directly — faster than the slider
+  // when the default placement is way off for a given photo's framing.
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.08 : 0.93;
+    pos.mult = Math.max(0.15, Math.min(3.0, pos.mult * factor));
+    scaleSlider.value = Math.round(pos.mult * 100);
+    if (mode === 'photo') drawPhotoFrame();
+  }, { passive: false });
+
+  // ---------------- category tabs + garment picker ----------------
+  const catTabs = document.getElementById('catTabs');
+  const picker = document.getElementById('garmentPicker');
+
+  function renderCatTabs() {
+    const cats = VF.products.categories();
+    catTabs.innerHTML = cats.map(c => `
+      <button class="tag ${c === pickerCat ? 'pill-scan' : ''}" data-cat="${c}" style="cursor:pointer;">${c}</button>
+    `).join('');
+    catTabs.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      pickerCat = b.dataset.cat;
+      renderCatTabs();
+      renderPicker();
+    }));
+  }
+
+  function renderPicker() {
+    const list = VF.products.byCategory(pickerCat);
+    picker.innerHTML = list.map(p => `
+      <button data-id="${p.id}" class="garment-chip ${p.id === selectedProduct.id ? 'active' : ''}">
+        ${VFG.thumbHTML(p, 46)}
+        <div style="font-size:9.5px; margin-top:4px;">${p.name.split(' ').slice(0,2).join(' ')}</div>
+      </button>`).join('');
+    picker.querySelectorAll('.garment-chip').forEach(btn => {
+      btn.addEventListener('click', () => selectProduct(VF.products.byId(btn.dataset.id)));
+    });
+  }
+
+  function selectProduct(product) {
+    selectedProduct = product;
+    pickerCat = product.cat;
+    loadGarment(product);
+    applyAnchor(product);
+    if (lastKeypoints) tryAutoFit(lastKeypoints, lastSrcW, lastSrcH);
+    renderCatTabs();
+    renderPicker();
+    renderFit();
+    renderSizes();
+    renderWishState();
+    if (mode === 'photo') setTimeout(drawPhotoFrame, 60);
+  }
+  renderCatTabs();
+  renderPicker();
+
+  // ---------------- fit engine ----------------
+  function renderFit() {
+    const profile = VF.profile.get(session.email);
+    const el = document.getElementById('fitResult');
+    const sizedNote = VF.products.isSized(selectedProduct)
+      ? (profile
+          ? ''
+          : `<br><a href="upload.html" style="color:var(--scan)">Add height &amp; weight for a size match →</a>`)
+      : '';
+    if (!profile || !VF.products.isSized(selectedProduct)) {
+      const rec = VF.fit.recommend(selectedProduct.sizes, 170, 65, 'Average');
+      el.innerHTML = `
+        ITEM &nbsp; <span style="color:var(--ivory)">${selectedProduct.name}</span><br>
+        ${selectedProduct.material}<br>
+        ₹${selectedProduct.price.toLocaleString('en-IN')}
+        ${sizedNote}`;
+      return;
+    }
+    const rec = VF.fit.recommend(selectedProduct.sizes, profile.height, profile.weight, profile.bodyType);
+    el.innerHTML = `
+      ITEM &nbsp; <span style="color:var(--ivory)">${selectedProduct.name}</span><br>
+      SUGGESTED SIZE &nbsp; <span style="color:var(--scan); font-size:16px;">${rec.size}</span><br>
+      CONFIDENCE &nbsp; <span style="color:var(--scan)">${rec.confidence}%</span><br>
+      ₹${selectedProduct.price.toLocaleString('en-IN')} · ${selectedProduct.material}`;
+  }
+
+  function renderSizes() {
+    const sel = document.getElementById('sizeSelect');
+    const profile = VF.profile.get(session.email);
+    const rec = profile ? VF.fit.recommend(selectedProduct.sizes, profile.height, profile.weight, profile.bodyType) : null;
+    sel.innerHTML = selectedProduct.sizes.map(s => `<option value="${s}" ${rec && rec.size === s ? 'selected' : ''}>${s}${rec && rec.size === s ? ' (suggested)' : ''}</option>`).join('');
+  }
+
+  function renderWishState() {
+    const btn = document.getElementById('wishBtn');
+    const active = VF.wishlist.has(session.email, selectedProduct.id);
+    btn.classList.toggle('active', active);
+  }
+
+  renderFit();
+  renderSizes();
+  renderWishState();
+
+  // ---------------- save / cart / wishlist ----------------
+  document.getElementById('saveLookBtn').addEventListener('click', () => {
+    if (mode !== 'camera' && mode !== 'photo') { VF.toast('Start a camera or photo session first'); return; }
+    const dataUrl = stage.toDataURL('image/png');
+    VF.looks.add(session.email, { image: dataUrl, productId: selectedProduct.id, productName: selectedProduct.name });
+    VF.toast('Look saved to your gallery');
+  });
+  document.getElementById('addCartBtn').addEventListener('click', () => {
+    const size = document.getElementById('sizeSelect').value;
+    VF.cart.add(session.email, selectedProduct.id, size, 1);
+    VF.toast(selectedProduct.name + ' (' + size + ') added to cart');
+  });
+  document.getElementById('wishBtn').addEventListener('click', () => {
+    const active = VF.wishlist.toggle(session.email, selectedProduct.id);
+    renderWishState();
+    VF.toast(active ? 'Added to wishlist' : 'Removed from wishlist');
+  });
+  document.getElementById('deletePhotoBtn').addEventListener('click', () => {
+    if (!confirm('Delete your saved photo? You can upload or capture a new one on the Upload step.')) return;
+    VF.photo.remove(session.email);
+    photoBg.style.display = 'none';
+    document.getElementById('deletePhotoBtn').style.display = 'none';
+    ctx.clearRect(0, 0, stage.width, stage.height);
+    mode = null;
+    stageStatus.textContent = 'no source';
+    noSource.textContent = 'Photo deleted. Enable your camera, or upload a new photo on the previous step.';
+    noSource.style.display = 'flex';
+    VF.toast('Photo deleted');
+  });
+
+  window.addEventListener('beforeunload', stopCamera);
+
+  // auto-start: prefer photo if it exists, else prompt camera
+  resizeStage();
+  const existingPhoto = VF.photo.get(session.email);
+  if (existingPhoto) setMode('photo'); else noSource.style.display = 'flex';
+</script>
+
+<style>
+  .calib-dot {
+    position: absolute; width: 30px; height: 30px; margin-left: -15px; margin-top: -15px;
+    background: var(--scan); color: #05201c; border: 2px solid #fff; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 700;
+    font-size: 10.5px; cursor: grab; box-shadow: 0 2px 8px rgba(0,0,0,0.35); touch-action: none; user-select: none;
+  }
+  .calib-dot:active { cursor: grabbing; }
+  .garment-chip {
+    background: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 8px 4px;
+    display: flex; flex-direction: column; align-items: center; cursor: pointer; color: var(--ivory-dim);
+  }
+  .garment-chip svg { width: 34px; height: 38px; }
+  .garment-chip.active { border-color: var(--scan); color: var(--scan); }
+  .wish-btn { background: none; border: none; color: var(--ivory-dim); font-size: 20px; cursor: pointer; line-height: 1; }
+  .wish-btn.active { color: var(--thread); }
+</style>
+</body>
+</html>

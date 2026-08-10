@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upload / Capture Photo — VirtuFit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="vfNav"></div>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="eyebrow">Step 02 — Image Processing</div>
+    <h1 style="font-size:30px;">Give VirtuFit a body to fit</h1>
+    <p style="max-width:560px;">Upload a full-length photo, or capture one live with your camera. This image becomes the base layer for your virtual try-on.</p>
+
+    <div class="grid-2" style="margin-top:32px; align-items:start;">
+      <!-- LEFT: capture / upload -->
+      <div class="panel reticle">
+        <span class="rt-tl"></span><span class="rt-tr"></span><span class="rt-bl"></span><span class="rt-br"></span>
+        <div style="display:flex; gap:10px; margin-bottom:16px;">
+          <button class="btn btn-sm btn-primary" id="tabUpload">Upload photo</button>
+          <button class="btn btn-sm btn-ghost" id="tabCamera">Use camera</button>
+        </div>
+
+        <div id="paneUpload">
+          <label for="fileInput" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:340px; border:1.5px dashed var(--line); border-radius:4px; cursor:pointer; text-align:center; padding:20px;">
+            <div style="font-family:var(--mono); font-size:12px; color:var(--scan); margin-bottom:10px;">DRAG &amp; DROP OR CLICK</div>
+            <div style="font-size:13.5px; color:var(--ivory-dim);">JPG or PNG · full-length shot works best</div>
+          </label>
+          <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        </div>
+
+        <div id="paneCamera" style="display:none;">
+          <div style="position:relative; height:340px; background:#000; border-radius:4px; overflow:hidden;">
+            <video id="video" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
+            <div style="position:absolute; inset:0; border:1px dashed rgba(176,141,87,0.6); margin:20px; pointer-events:none;"></div>
+          </div>
+          <div id="camError" class="form-error" style="margin-top:10px;"></div>
+          <div style="display:flex; gap:10px; margin-top:14px;">
+            <button class="btn btn-ghost btn-sm" id="startCam">Enable camera</button>
+            <button class="btn btn-primary btn-sm" id="snapBtn" disabled>Capture photo</button>
+          </div>
+        </div>
+
+        <canvas id="captureCanvas" style="display:none;"></canvas>
+      </div>
+
+      <!-- RIGHT: preview + profile -->
+      <div>
+        <div class="panel" style="margin-bottom:22px;">
+          <div class="eyebrow" style="margin-bottom:14px;">Preview</div>
+          <div id="previewBox" style="height:220px; border:1px solid var(--line); border-radius:4px; display:flex; align-items:center; justify-content:center; background:var(--ink-3); overflow:hidden;">
+            <span style="color:var(--ivory-dim); font-size:13px;">No photo yet</span>
+          </div>
+          <div style="display:flex; gap:10px; margin-top:16px;">
+            <button class="btn btn-primary" id="saveBtn" style="flex:1;" disabled>Save photo &amp; continue</button>
+            <button class="btn btn-coral" id="deleteBtn" style="flex:0 0 auto;" disabled>Delete</button>
+          </div>
+        </div>
+
+        <div class="panel" id="profileCard">
+          <div class="eyebrow" style="margin-bottom:14px;">Body profile — powers the fit engine</div>
+          <div class="field-row">
+            <div class="field"><label>Height (cm)</label><input type="number" id="pHeight" placeholder="170"></div>
+            <div class="field"><label>Weight (kg)</label><input type="number" id="pWeight" placeholder="62"></div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label>Body type</label>
+              <select id="pBodyType">
+                <option>Average</option><option>Slim</option><option>Athletic</option><option>Curvy</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Style preference</label>
+              <select id="pStyle">
+                <option>Any</option><option>Minimal</option><option>Structured</option><option>Streetwear</option><option>Feminine</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-block" id="profileBtn">Save profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="vfFoot"></div>
+
+<script src="js/store.js"></script>
+<script src="js/chrome.js"></script>
+<script>
+  const session = VF.auth.requireLogin();
+  vfMountChrome('dashboard');
+
+  // ---- tabs ----
+  const tabUpload = document.getElementById('tabUpload'), tabCamera = document.getElementById('tabCamera');
+  const paneUpload = document.getElementById('paneUpload'), paneCamera = document.getElementById('paneCamera');
+  tabUpload.addEventListener('click', () => { setTab('upload'); });
+  tabCamera.addEventListener('click', () => { setTab('camera'); });
+  function setTab(which) {
+    const up = which === 'upload';
+    paneUpload.style.display = up ? 'block' : 'none';
+    paneCamera.style.display = up ? 'none' : 'block';
+    tabUpload.className = 'btn btn-sm ' + (up ? 'btn-primary' : 'btn-ghost');
+    tabCamera.className = 'btn btn-sm ' + (up ? 'btn-ghost' : 'btn-primary');
+    if (!up) startCamera(); else stopCamera();
+  }
+
+  // ---- upload ----
+  let currentPhoto = null;
+  const previewBox = document.getElementById('previewBox');
+  const saveBtn = document.getElementById('saveBtn');
+  const deleteBtn = document.getElementById('deleteBtn');
+
+  document.getElementById('fileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => setPreview(ev.target.result);
+    reader.readAsDataURL(file);
+  });
+
+  function setPreview(dataUrl) {
+    currentPhoto = dataUrl;
+    previewBox.innerHTML = `<img src="${dataUrl}" style="max-width:100%; max-height:100%;">`;
+    saveBtn.disabled = false;
+    deleteBtn.disabled = false;
+  }
+  function clearPreview() {
+    currentPhoto = null;
+    previewBox.innerHTML = `<span style="color:var(--ivory-dim); font-size:13px;">No photo yet</span>`;
+    saveBtn.disabled = true;
+    deleteBtn.disabled = true;
+  }
+
+  saveBtn.addEventListener('click', () => {
+    VF.photo.set(session.email, currentPhoto);
+    VF.toast('Photo saved — ready for try-on');
+    setTimeout(() => window.location.href = 'tryon.html', 700);
+  });
+
+  deleteBtn.addEventListener('click', () => {
+    if (!confirm('Delete this photo? You\'ll need to upload or capture a new one before your next try-on.')) return;
+    VF.photo.remove(session.email);
+    clearPreview();
+    document.getElementById('fileInput').value = '';
+    VF.toast('Photo deleted');
+  });
+
+  // ---- camera ----
+  let stream = null;
+  const video = document.getElementById('video');
+  const camError = document.getElementById('camError');
+  const startCam = document.getElementById('startCam');
+  const snapBtn = document.getElementById('snapBtn');
+  const captureCanvas = document.getElementById('captureCanvas');
+
+  startCam.addEventListener('click', startCamera);
+  function startCamera() {
+    if (stream) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camError.textContent = 'Camera access needs this page served over http/https (not file://) and a browser that supports getUserMedia.';
+      camError.classList.add('show');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+      .then(s => {
+        stream = s;
+        video.srcObject = s;
+        snapBtn.disabled = false;
+        camError.classList.remove('show');
+      })
+      .catch(err => {
+        camError.textContent = 'Could not access camera: ' + err.message + '. You can upload a photo instead.';
+        camError.classList.add('show');
+      });
+  }
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  }
+
+  snapBtn.addEventListener('click', () => {
+    captureCanvas.width = video.videoWidth;
+    captureCanvas.height = video.videoHeight;
+    captureCanvas.getContext('2d').drawImage(video, 0, 0);
+    setPreview(captureCanvas.toDataURL('image/png'));
+    VF.toast('Snapshot captured');
+  });
+
+  window.addEventListener('beforeunload', stopCamera);
+
+  // ---- existing photo ----
+  const existing = VF.photo.get(session.email);
+  if (existing) setPreview(existing);
+
+  // ---- profile ----
+  const p = VF.profile.get(session.email);
+  if (p) {
+    document.getElementById('pHeight').value = p.height;
+    document.getElementById('pWeight').value = p.weight;
+    document.getElementById('pBodyType').value = p.bodyType;
+    document.getElementById('pStyle').value = p.style;
+  }
+  document.getElementById('profileBtn').addEventListener('click', () => {
+    const height = parseFloat(document.getElementById('pHeight').value);
+    const weight = parseFloat(document.getElementById('pWeight').value);
+    if (!height || !weight) { VF.toast('Enter height and weight first'); return; }
+    VF.profile.set(session.email, {
+      height, weight,
+      bodyType: document.getElementById('pBodyType').value,
+      style: document.getElementById('pStyle').value,
+    });
+    VF.toast('Body profile saved');
+  });
+</script>
+</body>
+</html>

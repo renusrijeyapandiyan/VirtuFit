@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Product — VirtuFit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="vfNav"></div>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div id="breadcrumb" style="font-size:12.5px; color:var(--mute); margin-bottom:18px;"></div>
+
+    <div class="pdp-layout">
+      <!-- MEDIA -->
+      <div class="pdp-media">
+        <div class="pdp-frame" id="pdpFrame"></div>
+        <a href="#" id="tryOnCta" class="btn btn-primary btn-block" style="margin-top:16px; background:linear-gradient(100deg, var(--brand), #8B15C7);">&#9679; Try It On With Your Camera</a>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+          <label class="btn btn-ghost btn-sm" style="flex:1; cursor:pointer;" for="photoUploadInput">Use a real photo for this item</label>
+          <button class="btn btn-ghost btn-sm" id="removeCustomPhotoBtn" style="display:none;">Remove</button>
+        </div>
+        <input type="file" id="photoUploadInput" accept="image/*" style="display:none;">
+        <div style="font-size:11.5px; color:var(--mute); margin-top:8px;">Attach any photo you have the rights to use — it'll replace the illustration here, in the catalog, and as the actual AR overlay. A transparent-background cutout works best for try-on.</div>
+      </div>
+
+      <!-- DETAILS -->
+      <div>
+        <span class="tag pill-scan" id="pdpCat"></span>
+        <h1 id="pdpName" style="font-size:26px; margin:12px 0 6px; text-transform:none;"></h1>
+        <div class="rating-line" style="margin-bottom:14px;">
+          <span class="rating-badge" id="pdpRatingBadge"></span>
+          <span id="pdpReviewCount" style="font-size:13px; color:var(--mute);"></span>
+        </div>
+
+        <div class="price-row" style="margin-bottom:4px;">
+          <span class="price-now" id="pdpPrice" style="font-size:26px;"></span>
+          <span class="price-mrp" id="pdpMrp"></span>
+          <span class="price-off" id="pdpOff"></span>
+        </div>
+        <div style="font-size:12.5px; color:var(--ok); margin-bottom:18px;">inclusive of all taxes</div>
+
+        <div class="panel" style="padding:16px; margin-bottom:20px;">
+          <div class="offer-row"><span>&#128176;</span> <span>Bank offer: 10% instant discount on select cards</span></div>
+          <div class="offer-row"><span>&#128230;</span> <span>No-cost EMI available on orders above &#8377;3,000</span></div>
+          <div class="offer-row"><span>&#128666;</span> <span>Free delivery by <span id="deliveryDate"></span></span></div>
+          <div class="offer-row"><span>&#8635;</span> <span>7-day easy return &amp; exchange</span></div>
+        </div>
+
+        <div style="margin-bottom:20px;">
+          <div class="eyebrow" style="margin-bottom:10px;">Select size</div>
+          <div class="size-grid" id="sizeGrid"></div>
+          <div id="fitNote" style="font-size:12.5px; color:var(--mute); margin-top:10px;"></div>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-bottom:26px;">
+          <button class="btn btn-ghost" id="wishBtn" style="flex:1;">&#9825; Wishlist</button>
+          <button class="btn btn-coral" id="cartBtn" style="flex:2;">Add to Cart</button>
+          <button class="btn btn-primary" id="buyNowBtn" style="flex:2;">Buy Now</button>
+        </div>
+
+        <div class="panel" style="margin-bottom:20px;">
+          <div class="eyebrow" style="margin-bottom:10px;">Product details</div>
+          <p id="pdpMaterial" style="font-size:13.5px; margin-bottom:12px;"></p>
+          <table style="width:100%; font-size:13px; border-collapse:collapse;">
+            <tr style="border-top:1px solid var(--line);"><td style="padding:8px 0; color:var(--mute);">Fit</td><td id="specFit" style="padding:8px 0; text-align:right;"></td></tr>
+            <tr style="border-top:1px solid var(--line);"><td style="padding:8px 0; color:var(--mute);">Category</td><td id="specCat" style="padding:8px 0; text-align:right;"></td></tr>
+            <tr style="border-top:1px solid var(--line);"><td style="padding:8px 0; color:var(--mute);">Available sizes</td><td id="specSizes" style="padding:8px 0; text-align:right;"></td></tr>
+          </table>
+        </div>
+
+        <div>
+          <div class="eyebrow" style="margin-bottom:10px;">Customer reviews</div>
+          <div id="reviewsList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:56px;">
+      <div class="eyebrow">You may also like</div>
+      <div class="grid-4" id="relatedGrid"></div>
+    </div>
+  </div>
+</section>
+
+<div id="vfFoot"></div>
+
+<script src="js/store.js"></script>
+<script src="js/garments.js"></script>
+<script src="js/chrome.js"></script>
+<script>
+  const session = VF.auth.current();
+  vfMountChrome('products');
+
+  const params = new URLSearchParams(window.location.search);
+  const product = VF.products.byId(params.get('id')) || VF.products.all()[0];
+
+  document.getElementById('breadcrumb').innerHTML = `<a href="index.html" style="color:var(--mute); text-decoration:none;">Home</a> / <a href="products.html?cat=${encodeURIComponent(product.cat)}" style="color:var(--mute); text-decoration:none;">${product.cat}</a> / <span style="color:var(--ink);">${product.name}</span>`;
+
+  document.getElementById('pdpFrame').innerHTML = VFG.thumbHTML(product, 260);
+  document.getElementById('tryOnCta').href = 'tryon.html?p=' + product.id;
+
+  function refreshCustomPhotoUI() {
+    document.getElementById('pdpFrame').innerHTML = VFG.thumbHTML(product, 260);
+    const hasCustom = !!VF.productImage.get(product.id);
+    document.getElementById('removeCustomPhotoBtn').style.display = hasCustom ? 'inline-flex' : 'none';
+  }
+  refreshCustomPhotoUI();
+
+  document.getElementById('photoUploadInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      VF.productImage.set(product.id, ev.target.result);
+      refreshCustomPhotoUI();
+      VF.toast('Real photo attached — showing everywhere this product appears');
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById('removeCustomPhotoBtn').addEventListener('click', () => {
+    if (!confirm('Remove this photo and go back to the illustration?')) return;
+    VF.productImage.remove(product.id);
+    refreshCustomPhotoUI();
+    VF.toast('Photo removed');
+  });
+  document.getElementById('pdpCat').textContent = product.cat;
+  document.getElementById('pdpName').textContent = product.name;
+  document.getElementById('pdpRatingBadge').innerHTML = `${product.rating} &#9733;`;
+  document.getElementById('pdpReviewCount').textContent = `${product.reviewCount} ratings`;
+  document.getElementById('pdpPrice').textContent = '₹' + product.price.toLocaleString('en-IN');
+  document.getElementById('pdpMrp').textContent = '₹' + product.mrp.toLocaleString('en-IN');
+  document.getElementById('pdpOff').textContent = product.discountPct + '% off';
+  document.getElementById('pdpMaterial').textContent = product.material + '. ' + product.fit + ' fit, designed for everyday wear.';
+  document.getElementById('specFit').textContent = product.fit;
+  document.getElementById('specCat').textContent = product.cat;
+  document.getElementById('specSizes').textContent = product.sizes.join(', ');
+
+  const d = new Date(); d.setDate(d.getDate() + 4);
+  document.getElementById('deliveryDate').textContent = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
+  // size selection + fit engine
+  let selectedSize = product.sizes[0];
+  const profile = session ? VF.profile.get(session.email) : null;
+  const rec = profile ? VF.fit.recommend(product.sizes, profile.height, profile.weight, profile.bodyType) : null;
+  if (rec && VF.products.isSized(product)) selectedSize = rec.size;
+
+  function renderSizes() {
+    document.getElementById('sizeGrid').innerHTML = product.sizes.map(s => `
+      <button class="size-chip ${s === selectedSize ? 'active' : ''}" data-size="${s}">${s}${rec && rec.size === s ? ' ★' : ''}</button>
+    `).join('');
+    document.querySelectorAll('.size-chip').forEach(btn => btn.addEventListener('click', () => {
+      selectedSize = btn.dataset.size;
+      renderSizes();
+    }));
+    const fitNote = document.getElementById('fitNote');
+    if (!VF.products.isSized(product)) fitNote.textContent = 'One size fits most.';
+    else if (rec) fitNote.textContent = `Based on your body profile, we suggest size ${rec.size} (${rec.confidence}% confidence). Try it on to confirm.`;
+    else fitNote.innerHTML = `Add your height &amp; weight on the <a href="upload.html" style="color:var(--brand);">Upload page</a> for a personalized size suggestion.`;
+  }
+  renderSizes();
+
+  // wishlist / cart / buy now
+  function renderWish() {
+    const btn = document.getElementById('wishBtn');
+    const active = session && VF.wishlist.has(session.email, product.id);
+    btn.innerHTML = active ? '♥ Wishlisted' : '♡ Wishlist';
+    btn.style.color = active ? 'var(--brand)' : '';
+    btn.style.borderColor = active ? 'var(--brand)' : '';
+  }
+  renderWish();
+  document.getElementById('wishBtn').addEventListener('click', () => {
+    if (!session) { VF.toast('Log in to save items'); return; }
+    const active = VF.wishlist.toggle(session.email, product.id);
+    renderWish();
+    VF.toast(active ? 'Added to wishlist' : 'Removed from wishlist');
+  });
+  document.getElementById('cartBtn').addEventListener('click', () => {
+    if (!session) { VF.toast('Log in to add items to your cart'); window.location.href = 'login.html'; return; }
+    VF.cart.add(session.email, product.id, selectedSize, 1);
+    VF.toast(product.name + ' (' + selectedSize + ') added to cart');
+  });
+  document.getElementById('buyNowBtn').addEventListener('click', () => {
+    if (!session) { VF.toast('Log in to continue'); window.location.href = 'login.html'; return; }
+    VF.cart.add(session.email, product.id, selectedSize, 1);
+    window.location.href = 'cart.html';
+  });
+
+  // reviews
+  const reviewList = VF.reviews.forProduct(product);
+  document.getElementById('reviewsList').innerHTML = reviewList.map(r => `
+    <div class="review-card">
+      <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+        <b style="font-size:13.5px;">${r.name}</b>
+        <span class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span>
+      </div>
+      <p style="font-size:13.5px; margin:0;">${r.text}</p>
+    </div>`).join('');
+
+  // related products (same category, excluding self)
+  const related = VF.products.byCategory(product.cat).filter(p => p.id !== product.id).slice(0, 4);
+  const wl = session ? VF.wishlist.all(session.email) : [];
+  document.getElementById('relatedGrid').innerHTML = related.map(p => `
+    <a href="product.html?id=${p.id}" class="product-card">
+      <div class="pc-media">
+        <div class="pc-badges">${p.badge ? `<span class="tag ${p.badge === 'New' ? 'pill-lilac' : 'pill-thread'}">${p.badge}</span>` : ''}</div>
+        <button class="pc-wish ${wl.includes(p.id) ? 'active' : ''}" data-id="${p.id}">&#9825;</button>
+        ${VFG.thumbHTML(p, 110)}
+        <span class="ar-ribbon pc-ar">Try On</span>
+      </div>
+      <div class="pc-body">
+        <span class="pc-cat">${p.cat}</span>
+        <h3 class="pc-name">${p.name}</h3>
+        <div class="price-row">
+          <span class="price-now">₹${p.price.toLocaleString('en-IN')}</span>
+          <span class="price-off">${p.discountPct}% off</span>
+        </div>
+      </div>
+    </a>`).join('');
+  document.querySelectorAll('#relatedGrid .pc-wish').forEach(btn => btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!session) { VF.toast('Log in to save items'); return; }
+    const active = VF.wishlist.toggle(session.email, btn.dataset.id);
+    btn.classList.toggle('active', active);
+    VF.toast(active ? 'Added to wishlist' : 'Removed from wishlist');
+  }));
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — VirtuFit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="vfNav"></div>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="eyebrow" id="welcomeLine">Welcome back</div>
+    <h1 style="font-size:32px; margin-bottom:6px;">Your fitting room</h1>
+    <p style="max-width:520px;">Pick up where you left off — upload a photo, run a live try-on, or check today's recommendations.</p>
+
+    <div class="grid-4" style="margin-top:36px;">
+      <a href="upload.html" class="panel dash-card">
+        <div class="dash-icon" style="background:var(--scan-dim); color:var(--scan);">&#9679;</div>
+        <h3 style="font-size:16.5px;">Upload / Capture Photo</h3>
+        <p style="font-size:13px;">Add a reference photo or take one with your camera.</p>
+      </a>
+      <a href="tryon.html" class="panel dash-card">
+        <div class="dash-icon" style="background:var(--lilac-dim); color:var(--lilac);">&#9670;</div>
+        <h3 style="font-size:16.5px;">Virtual Try-On</h3>
+        <p style="font-size:13px;">Overlay garments live on your camera feed.</p>
+      </a>
+      <a href="products.html?rec=1" class="panel dash-card">
+        <div class="dash-icon" style="background:var(--thread-dim); color:var(--thread);">&#9733;</div>
+        <h3 style="font-size:16.5px;">Recommendations</h3>
+        <p style="font-size:13px;">AI picks matched to your body profile and style.</p>
+      </a>
+      <a href="saved.html" class="panel dash-card">
+        <div class="dash-icon" style="background:var(--ink-3); color:var(--ivory);">&#9633;</div>
+        <h3 style="font-size:16.5px;">Saved Looks &amp; Wishlist</h3>
+        <p style="font-size:13px;">Everything you've tried on or bookmarked.</p>
+      </a>
+      <a href="cart.html" class="panel dash-card">
+        <div class="dash-icon" style="background:var(--thread-dim); color:var(--thread);">&#128722;</div>
+        <h3 style="font-size:16.5px;">Cart &amp; Checkout</h3>
+        <p style="font-size:13px;" id="cartSummaryLine">Review items and place your order.</p>
+      </a>
+      <a href="history.html" class="panel dash-card">
+        <div class="dash-icon" style="background:var(--scan-dim); color:var(--scan);">&#9776;</div>
+        <h3 style="font-size:16.5px;">Order History</h3>
+        <p style="font-size:13px;">Track everything you've bought so far.</p>
+      </a>
+    </div>
+
+    <div class="grid-2" style="margin-top:26px;">
+      <div class="panel">
+        <div class="eyebrow" style="margin-bottom:16px;">Body profile</div>
+        <div id="profileSummary"></div>
+        <a href="upload.html#profile" class="btn btn-ghost btn-sm" style="margin-top:16px;">Edit profile</a>
+      </div>
+      <div class="panel">
+        <div class="eyebrow" style="margin-bottom:16px;">Trending this week</div>
+        <div id="trendingRow" style="display:flex; gap:14px;"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="vfFoot"></div>
+
+<style>
+  .dash-card { text-decoration:none; display:block; transition: border-color .15s, transform .15s; }
+  .dash-card:hover { border-color: var(--scan); transform: translateY(-3px); }
+  .dash-icon { width:38px; height:38px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; margin-bottom:16px; }
+</style>
+
+<script src="js/store.js"></script>
+<script src="js/garments.js"></script>
+<script src="js/chrome.js"></script>
+<script>
+  const session = vfMountChrome('dashboard');
+  if (!VF.auth.requireLogin()) { /* redirected */ }
+
+  document.getElementById('welcomeLine').textContent = 'Welcome back, ' + session.name;
+
+  const profile = VF.profile.get(session.email);
+  const profileEl = document.getElementById('profileSummary');
+  if (profile) {
+    profileEl.innerHTML = `
+      <div style="font-family:var(--mono); font-size:13px; line-height:2;">
+        HEIGHT &nbsp; <span style="color:var(--scan)">${profile.height} cm</span><br>
+        WEIGHT &nbsp; <span style="color:var(--scan)">${profile.weight} kg</span><br>
+        BODY TYPE &nbsp; <span style="color:var(--scan)">${profile.bodyType}</span><br>
+        STYLE &nbsp; <span style="color:var(--scan)">${profile.style}</span>
+      </div>`;
+  } else {
+    profileEl.innerHTML = `<p style="font-size:13.5px;">No profile yet — add your measurements on the Upload page to unlock accurate size predictions.</p>`;
+  }
+
+  const cartCount = VF.cart.count(session.email);
+  document.getElementById('cartSummaryLine').textContent = cartCount
+    ? cartCount + ' item' + (cartCount > 1 ? 's' : '') + ' waiting in your cart.'
+    : 'Review items and place your order.';
+
+  const trending = VF.products.all().slice(0, 4);
+  document.getElementById('trendingRow').innerHTML = trending.map(p => `
+    <a href="product.html?id=${p.id}" style="flex:1; text-decoration:none; color:inherit; text-align:center;">
+      <div style="background:var(--ink-3); border:1px solid var(--line); border-radius:4px; padding:8px; display:flex; align-items:center; justify-content:center; height:86px;">
+        ${VFG.thumbHTML(p, 60)}
+      </div>
+      <div style="font-size:11px; margin-top:6px; color:var(--ivory-dim);">${p.name}</div>
+    </a>
+  `).join('');
+</script>
+</body>
+</html>

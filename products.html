@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shop — VirtuFit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="vfNav"></div>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="eyebrow" id="pageEyebrow">Shop</div>
+    <h1 style="font-size:26px;" id="pageTitle">All Products</h1>
+
+    <div class="shop-layout" style="margin-top:22px;">
+      <!-- FILTERS -->
+      <aside>
+        <div class="panel">
+          <div class="filter-group">
+            <h4>CATEGORY</h4>
+            <div id="catFilters"></div>
+          </div>
+          <div class="filter-group">
+            <h4>PRICE</h4>
+            <div id="priceFilters"></div>
+          </div>
+          <div class="filter-group">
+            <h4>CUSTOMER RATING</h4>
+            <div id="ratingFilters"></div>
+          </div>
+          <button class="btn btn-ghost btn-sm btn-block" id="clearFiltersBtn">Clear filters</button>
+        </div>
+      </aside>
+
+      <!-- GRID -->
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+          <span id="resultCount" style="font-size:13.5px; color:var(--mute);"></span>
+          <select id="sortSelect" style="width:auto; padding:9px 12px; border:1px solid var(--line); border-radius:6px; font-size:13px; background:var(--panel);">
+            <option value="popular">Sort: Popularity</option>
+            <option value="priceLow">Sort: Price — Low to High</option>
+            <option value="priceHigh">Sort: Price — High to Low</option>
+            <option value="rating">Sort: Customer Rating</option>
+            <option value="discount">Sort: Discount</option>
+          </select>
+        </div>
+        <div class="grid-4" id="productGrid"></div>
+        <p id="emptyState" style="display:none; text-align:center; padding:60px 0;">No products match your filters — try clearing some.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="vfFoot"></div>
+
+<script src="js/store.js"></script>
+<script src="js/garments.js"></script>
+<script src="js/chrome.js"></script>
+<script>
+  const session = VF.auth.current();
+  vfMountChrome('products');
+
+  const params = new URLSearchParams(window.location.search);
+  const isRec = params.get('rec') === '1';
+  const searchQ = (params.get('q') || '').toLowerCase();
+
+  let state = {
+    cats: params.get('cat') ? [params.get('cat')] : [],
+    priceMax: null,
+    minRating: 0,
+    sort: 'popular',
+  };
+
+  if (isRec) {
+    document.getElementById('pageEyebrow').textContent = 'Recommended for you';
+    document.getElementById('pageTitle').textContent = 'Picked for your profile';
+  } else if (searchQ) {
+    document.getElementById('pageEyebrow').textContent = 'Search results';
+    document.getElementById('pageTitle').textContent = `Results for "${params.get('q')}"`;
+  } else if (state.cats.length) {
+    document.getElementById('pageTitle').textContent = state.cats[0];
+  }
+
+  const allCats = VF.products.categories().filter(c => c !== 'All');
+  const catFilters = document.getElementById('catFilters');
+  catFilters.innerHTML = allCats.map(c => `
+    <label class="filter-option"><input type="checkbox" value="${c}" ${state.cats.includes(c) ? 'checked' : ''}> ${c}</label>
+  `).join('');
+  catFilters.querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => {
+    state.cats = Array.from(catFilters.querySelectorAll('input:checked')).map(i => i.value);
+    render();
+  }));
+
+  const PRICE_BANDS = [
+    { label: 'Under ₹1,500', max: 1500 },
+    { label: 'Under ₹3,000', max: 3000 },
+    { label: 'Under ₹5,000', max: 5000 },
+    { label: 'All prices', max: null },
+  ];
+  const priceFilters = document.getElementById('priceFilters');
+  priceFilters.innerHTML = PRICE_BANDS.map((b, i) => `
+    <label class="filter-option"><input type="radio" name="priceBand" value="${i}" ${i === PRICE_BANDS.length - 1 ? 'checked' : ''}> ${b.label}</label>
+  `).join('');
+  priceFilters.querySelectorAll('input').forEach(r => r.addEventListener('change', () => {
+    state.priceMax = PRICE_BANDS[r.value].max;
+    render();
+  }));
+
+  const ratingFilters = document.getElementById('ratingFilters');
+  ratingFilters.innerHTML = [4, 3, 0].map(r => `
+    <label class="filter-option"><input type="radio" name="ratingBand" value="${r}" ${r === 0 ? 'checked' : ''}> ${r > 0 ? '★'.repeat(r) + ' &amp; up' : 'All ratings'}</label>
+  `).join('');
+  ratingFilters.querySelectorAll('input').forEach(r => r.addEventListener('change', () => {
+    state.minRating = Number(r.value);
+    render();
+  }));
+
+  document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+    state = { cats: [], priceMax: null, minRating: 0, sort: 'popular' };
+    window.location.href = 'products.html';
+  });
+
+  document.getElementById('sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
+
+  function render() {
+    let list = VF.products.all();
+    if (isRec) {
+      const profile = session ? VF.profile.get(session.email) : null;
+      list = VF.fit.recommendedProducts(profile);
+    }
+    if (searchQ) list = list.filter(p => p.name.toLowerCase().includes(searchQ) || p.cat.toLowerCase().includes(searchQ) || p.material.toLowerCase().includes(searchQ));
+    if (state.cats.length) list = list.filter(p => state.cats.includes(p.cat));
+    if (state.priceMax) list = list.filter(p => p.price <= state.priceMax);
+    if (state.minRating) list = list.filter(p => p.rating >= state.minRating);
+
+    list = [...list];
+    if (state.sort === 'priceLow') list.sort((a, b) => a.price - b.price);
+    else if (state.sort === 'priceHigh') list.sort((a, b) => b.price - a.price);
+    else if (state.sort === 'rating') list.sort((a, b) => b.rating - a.rating);
+    else if (state.sort === 'discount') list.sort((a, b) => b.discountPct - a.discountPct);
+    else list.sort((a, b) => b.sold - a.sold);
+
+    document.getElementById('resultCount').textContent = `${list.length} product${list.length !== 1 ? 's' : ''}`;
+    const grid = document.getElementById('productGrid');
+    const empty = document.getElementById('emptyState');
+    if (!list.length) { grid.innerHTML = ''; empty.style.display = 'block'; return; }
+    empty.style.display = 'none';
+    const wl = session ? VF.wishlist.all(session.email) : [];
+    grid.innerHTML = list.map(p => renderCard(p, wl.includes(p.id))).join('');
+
+    grid.querySelectorAll('.pc-wish').forEach(btn => btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!session) { VF.toast('Log in to save items'); return; }
+      const active = VF.wishlist.toggle(session.email, btn.dataset.id);
+      btn.classList.toggle('active', active);
+      VF.toast(active ? 'Added to wishlist' : 'Removed from wishlist');
+    }));
+    grid.querySelectorAll('.pc-cart').forEach(btn => btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!session) { VF.toast('Log in to add items to your cart'); return; }
+      const p = VF.products.byId(btn.dataset.id);
+      VF.cart.add(session.email, p.id, p.sizes[0], 1);
+      VF.toast(p.name + ' added to cart');
+    }));
+  }
+
+  function renderCard(p, wished) {
+    return `
+      <a href="product.html?id=${p.id}" class="product-card">
+        <div class="pc-media">
+          <div class="pc-badges">
+            ${p.badge ? `<span class="tag ${p.badge === 'New' ? 'pill-lilac' : 'pill-thread'}">${p.badge}</span>` : ''}
+          </div>
+          <button class="pc-wish ${wished ? 'active' : ''}" data-id="${p.id}">&#9825;</button>
+          ${VFG.thumbHTML(p, 120)}
+          <span class="ar-ribbon pc-ar">Try On</span>
+        </div>
+        <div class="pc-body">
+          <span class="pc-cat">${p.cat}</span>
+          <h3 class="pc-name">${p.name}</h3>
+          <div class="rating-line" style="font-size:12px;"><span class="stars">${'★'.repeat(Math.round(p.rating))}${'☆'.repeat(5-Math.round(p.rating))}</span> <span style="color:var(--mute);">(${p.reviewCount})</span></div>
+          <div class="price-row">
+            <span class="price-now">&#8377;${p.price.toLocaleString('en-IN')}</span>
+            <span class="price-mrp">&#8377;${p.mrp.toLocaleString('en-IN')}</span>
+            <span class="price-off">${p.discountPct}% off</span>
+          </div>
+          <div class="pc-actions">
+            <button class="btn btn-coral btn-sm pc-cart" data-id="${p.id}" style="flex:1;">Add to cart</button>
+          </div>
+        </div>
+      </a>`;
+  }
+
+  render();
+</script>
+</body>
+</html>

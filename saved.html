@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saved Looks — VirtuFit</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="vfNav"></div>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="eyebrow">Step 05 — Output Delivery</div>
+    <h1 style="font-size:30px;">Your saved looks &amp; wishlist</h1>
+    <p style="max-width:560px;">Every AR try-on you saved, plus items you've bookmarked to buy later.</p>
+
+    <div class="eyebrow" style="margin-top:40px;">Try-on gallery</div>
+    <div class="grid-4" id="looksGrid" style="margin-top:16px;"></div>
+
+    <div class="eyebrow" style="margin-top:48px;">Wishlist</div>
+    <div class="grid-4" id="wishGrid" style="margin-top:16px;"></div>
+  </div>
+</section>
+
+<div id="vfFoot"></div>
+
+<script src="js/store.js"></script>
+<script src="js/garments.js"></script>
+<script src="js/chrome.js"></script>
+<script>
+  const session = VF.auth.requireLogin();
+  vfMountChrome('saved');
+
+  const looksGrid = document.getElementById('looksGrid');
+  function renderLooks() {
+    const looks = VF.looks.all(session.email);
+    if (!looks.length) {
+      looksGrid.innerHTML = `<p style="grid-column:1/-1;">No saved looks yet — run a <a href="tryon.html" style="color:var(--scan)">try-on session</a> and hit "Save this look".</p>`;
+      return;
+    }
+    looksGrid.innerHTML = looks.map(l => `
+      <div class="panel" style="padding:12px;">
+        <img src="${l.image}" style="width:100%; border-radius:4px; display:block; margin-bottom:10px; aspect-ratio:4/5; object-fit:cover; background:var(--ink-3);">
+        <div style="font-size:13px; margin-bottom:8px;">${l.productName}</div>
+        <div style="display:flex; gap:8px;">
+          <a href="tryon.html?p=${l.productId}" class="btn btn-ghost btn-sm" style="flex:1;">Retry</a>
+          <button class="btn btn-coral btn-sm" data-id="${l.id}" style="flex:1;">Delete</button>
+        </div>
+      </div>`).join('');
+    looksGrid.querySelectorAll('button[data-id]').forEach(b => b.addEventListener('click', () => {
+      if (!confirm('Delete this saved look?')) return;
+      VF.looks.remove(session.email, b.dataset.id);
+      renderLooks();
+      VF.toast('Look removed');
+    }));
+  }
+
+  const wishGrid = document.getElementById('wishGrid');
+  function renderWish() {
+    const ids = VF.wishlist.all(session.email);
+    const items = ids.map(id => VF.products.byId(id)).filter(Boolean);
+    if (!items.length) {
+      wishGrid.innerHTML = `<p style="grid-column:1/-1;">Nothing saved yet — browse the <a href="products.html" style="color:var(--scan)">catalog</a> and tap the heart icon.</p>`;
+      return;
+    }
+    wishGrid.innerHTML = items.map(p => `
+      <div class="panel">
+        <div style="height:130px; display:flex; align-items:center; justify-content:center;">${VFG.thumbHTML(p, 90)}</div>
+        <h3 style="font-size:15px; margin:8px 0 2px;">${p.name}</h3>
+        <div style="font-family:var(--mono); font-size:13px; color:var(--scan); margin-bottom:12px;">₹${p.price.toLocaleString('en-IN')}</div>
+        <a href="tryon.html?p=${p.id}" class="btn btn-primary btn-sm btn-block">Try it on</a>
+      </div>`).join('');
+  }
+
+  renderLooks();
+  renderWish();
+</script>
+</body>
+</html>
